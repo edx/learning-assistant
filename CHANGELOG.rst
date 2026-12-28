@@ -14,6 +14,11 @@ Change Log
 Unreleased
 **********
 
+4.12.0 - 2026-12-28
+*******************
+* Conversation ids sent to the v2 chat endpoint are now keyed with the new ``CHAT_COMPLETION_CONVERSATION_ID_SECRET``
+  setting. Without the setting, no conversation id is sent. Existing conversation ids change once.
+
 4.11.6 - 2026-08-05
 *******************
 * Added Django 5.2 tox and CI coverage support.

@@ -68,6 +68,7 @@ CHAT_COMPLETION_API = 'https://test.edx.org/'
 CHAT_COMPLETION_API_V2 = 'https://test.edx.org/v2'
 CHAT_COMPLETION_API_CONNECT_TIMEOUT = 0.5
 CHAT_COMPLETION_API_READ_TIMEOUT = 10
+CHAT_COMPLETION_CONVERSATION_ID_SECRET = 'test-conversation-id-secret'
 
 DISCOVERY_BASE_URL = 'http://edx.devstack.discovery:18381'
 DISCOVERY_BACKEND_SERVICE_EDX_OAUTH2_PROVIDER_URL = 'http://edx.devstack.lms:18000/oauth2'

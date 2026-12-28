@@ -14,6 +14,8 @@ from requests.exceptions import ConnectTimeout
 
 from learning_assistant.constants import LMS_DATETIME_FORMAT
 from learning_assistant.utils import (
+    create_conversation_history_id,
+    create_request_body,
     extract_message_content,
     get_chat_response,
     get_optimizely_variation,
@@ -131,9 +133,6 @@ class GetChatResponseTests(TestCase):
         mock_requests.post = MagicMock()
         mock_v2_enabled.return_value = True
 
-        mock_convo_id_seed = json.dumps([str(self.user_id), str(self.course_id)], separators=(',', ':'))
-        mock_convo_hist_id = str(uuid.uuid5(uuid.NAMESPACE_URL, str(mock_convo_id_seed)))
-
         completion_endpoint_v2 = settings.CHAT_COMPLETION_API_V2
         connect_timeout = settings.CHAT_COMPLETION_API_CONNECT_TIMEOUT
         read_timeout = settings.CHAT_COMPLETION_API_READ_TIMEOUT
@@ -144,7 +143,7 @@ class GetChatResponseTests(TestCase):
             'system_message': self.prompt_template,
             'messages': self.message_list,
             'external_id': self.user_id,
-            'conversation_id': mock_convo_hist_id,
+            'conversation_id': create_conversation_history_id(self.user_id, self.course_id),
         }
 
         self.get_response()
@@ -179,6 +178,50 @@ class GetChatResponseTests(TestCase):
         status_code, message = self.get_response()
         self.assertEqual(status_code, 200, f"Failed for {description}")
         self.assertEqual(message, response_data, f"Response mismatch for {description}")
+
+
+@ddt.ddt
+class ConversationHistoryIdTests(TestCase):
+    """
+    Tests for the create_conversation_history_id helper function, and its use in the request body
+    """
+    def setUp(self):
+        super().setUp()
+        self.user_id = 101
+        self.course_id = 'course-v1:edX+DemoX+Demo_Course'
+
+    def test_stable_uuid(self):
+        convo_id = create_conversation_history_id(self.user_id, self.course_id)
+        self.assertEqual(str(uuid.UUID(convo_id)), convo_id)
+        self.assertEqual(create_conversation_history_id(str(self.user_id), self.course_id), convo_id)
+
+    def test_differs_by_user_and_course(self):
+        convo_ids = {
+            create_conversation_history_id(self.user_id, self.course_id),
+            create_conversation_history_id(102, self.course_id),
+            create_conversation_history_id(self.user_id, 'course-v1:edX+DemoX+Other'),
+        }
+        self.assertEqual(len(convo_ids), 3)
+
+    def test_depends_on_secret(self):
+        convo_id = create_conversation_history_id(self.user_id, self.course_id)
+        with override_settings(CHAT_COMPLETION_CONVERSATION_ID_SECRET='another-secret'):
+            self.assertNotEqual(create_conversation_history_id(self.user_id, self.course_id), convo_id)
+
+    def test_not_derivable_from_inputs_alone(self):
+        seed = json.dumps([str(self.user_id), self.course_id], separators=(',', ':'))
+        self.assertNotEqual(
+            create_conversation_history_id(self.user_id, self.course_id),
+            str(uuid.uuid5(uuid.NAMESPACE_URL, seed)),
+        )
+
+    @ddt.data(None, '')
+    @patch('learning_assistant.utils.v2_endpoint_enabled', return_value=True)
+    def test_no_id_without_secret(self, secret, _mock_v2_enabled):
+        with override_settings(CHAT_COMPLETION_CONVERSATION_ID_SECRET=secret):
+            convo_id = create_conversation_history_id(self.user_id, self.course_id)
+        self.assertIsNone(convo_id)
+        self.assertNotIn('conversation_id', create_request_body('prompt', [], self.user_id, convo_id))
 
 
 class GetReducedMessageListTests(TestCase):
