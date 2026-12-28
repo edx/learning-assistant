@@ -2,6 +2,8 @@
 Utils file for learning-assistant.
 """
 import copy
+import hashlib
+import hmac
 import json
 import logging
 import uuid
@@ -73,8 +75,9 @@ def create_request_body(prompt_template, message_list, user_id, convo_id):
             'system_message': prompt_template,
             'messages': messages,
             'external_id': str(user_id),
-            'conversation_id': convo_id,
         }
+        if convo_id:
+            response_body['conversation_id'] = convo_id
 
     return response_body
 
@@ -83,22 +86,27 @@ def create_conversation_history_id(user_id, course_run_id):
     """
     Create a conversation history id for a given user and course run.
 
+    The id is keyed with the CHAT_COMPLETION_CONVERSATION_ID_SECRET setting. It is always the same for a given user,
+    course run and secret, and can't be derived without the secret.
+
     Arguments:
     * user_id: the user's id
     * course_run_id: the course run's id
 
     Returns:
-    * str: the conversation history id
+    * str: the conversation history id, or None if the secret is not configured
     """
+    secret = getattr(settings, 'CHAT_COMPLETION_CONVERSATION_ID_SECRET', None)
+    if not secret:
+        log.warning('CHAT_COMPLETION_CONVERSATION_ID_SECRET is not set, so no conversation id is sent.')
+        return None
+
     convo_hist_seed = json.dumps([str(user_id), str(course_run_id)], separators=(',', ':'))
 
-    # Use a pre-defined namespace (e.g., DNS, URL, OID, or X500)
-    namespace = uuid.NAMESPACE_URL
+    digest = hmac.new(secret.encode('utf-8'), convo_hist_seed.encode('utf-8'), hashlib.sha256).digest()
 
-    # Generate the same UUID every time for the same user/course_run pair
-    deterministic_uuid = uuid.uuid5(namespace, convo_hist_seed)
-
-    return str(deterministic_uuid)
+    # Format the first 16 bytes as a UUID, which is the format the chat endpoint is given for this id
+    return str(uuid.UUID(bytes=digest[:16], version=4))
 
 
 def get_chat_response(prompt_template, message_list, user_id, course_run_id):
@@ -112,7 +120,9 @@ def get_chat_response(prompt_template, message_list, user_id, course_run_id):
         connect_timeout = getattr(settings, 'CHAT_COMPLETION_API_CONNECT_TIMEOUT', 1)
         read_timeout = getattr(settings, 'CHAT_COMPLETION_API_READ_TIMEOUT', 15)
 
-        conversation_history_id = create_conversation_history_id(user_id, course_run_id)
+        conversation_history_id = (
+            create_conversation_history_id(user_id, course_run_id) if v2_endpoint_enabled() else None
+        )
         body = create_request_body(prompt_template, message_list, user_id, conversation_history_id)
 
         try:

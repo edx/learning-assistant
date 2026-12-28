@@ -46,6 +46,7 @@ In your ``lms/envs/private.py`` settings file in edx-platform (create file if ne
 
   CHAT_COMPLETION_API = '' # copy url from edx-internal
   CHAT_COMPLETION_API_KEY = '' # add value though value itself does not matter
+  CHAT_COMPLETION_CONVERSATION_ID_SECRET = '' # any long random string; without it, no conversation id is sent
 
   LEARNING_ASSISTANT_PROMPT_TEMPLATE = '' # copy value from edx-internal
 
